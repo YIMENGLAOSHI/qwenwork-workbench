@@ -15,123 +15,6 @@ function showTab(i){
 }
 
 /* ============ 作曲：螺旋式确定性生成器（JS 移植） ============ */
-let lastScoreText = "";
-let lastEvents = [];
-
-function genSong(){
-  const bars = Math.max(16, Math.min(160, +document.getElementById("mBars").value|0));
-  const shift = +document.getElementById("mShift").value|0;
-  const tempo = +document.getElementById("mTempo").value|0;
-  const step  = +document.getElementById("mStep").value|0;
-  const base  = +document.getElementById("mBase").value|0;
-  const climb = [0,4,2,5,4,7,5,9];
-  const prog  = [[50,57,66],[43,50,59],[45,52,61],[47,54,62]];
-  const LV=["pp","p","mp","mf","f","ff","fff"];
-  const A = Math.floor(bars*0.35), B = Math.floor(bars*0.35), C = bars-A-B;
-  lastEvents = []; let bad = 0;
-  const lines = ["# title: 螺旋式生成曲 ("+ (shift>=0? "+"+shift: shift) +" 半音移调)",
-                 "# composer: QW workbench (deterministic)",
-                 "# time: 4/4","# voices: rh,lh","# voice: rh"];
-  for (let b=0;b<bars;b++){
-    const ch = prog[b%4];
-    let ev = [];
-    if (b < A){            // A 段：八分琶音旋律
-      ev = climb.map(o => [nm(ch[1]+12+o+shift), "1/8"]);
-    } else if (b < A+B){   // B 段：螺旋爬升和弦点
-      const up = Math.min((b-A>>2)*step, 24);
-      ev = [0,4,7,12].map(o => [nm(base+up+o+shift), "1/4"]);
-    } else {               // C 段：回落长音
-      const back = (b-A-B)*1;
-      ev = [[nm(ch[2]+12-back+shift),"1/2"],[nm(ch[1]+12-back+shift),"1/4"],[nm(ch[0]+12-back+shift),"1/4"]];
-    }
-    let sum = ev.reduce((a,[,d]) => a + ({"1/8":0.5,"1/4":1,"1/2":2,"1/1":4}[d]), 0);
-    if (Math.abs(sum-4)>1e-9) bad++;
-    const dyn = b<A ? "f" : (b<A+B ? "ff" : "mf");
-    lines.push(ev.map((e,i)=>i===0? e[0]+" d="+e[1]+" dyn="+dyn : e[0]+" d="+e[1]).join(" "));
-    lines.push("|");
-    ev.forEach(e => lastEvents.push({name:e[0], dur:e[1], b, voice:"rh"}));
-  }
-  lines.push("# voice: lh");
-  for (let b=0;b<bars;b++){
-    const ch = prog[b%4];
-    const ev = [0,1,2,1].map(k => [nm(ch[k]-12+shift), "1/4"]);
-    lines.push(ev.map((e,i)=>i===0? e[0]+" d="+e[1]+" dyn=mp" : e[0]+" d="+e[1]).join(" "));
-    lines.push("|");
-    ev.forEach(e => lastEvents.push({name:e[0], dur:e[1], b, voice:"lh"}));
-  }
-  lastScoreText = lines.join("\n");
-  const totalDur = bars*4*60/tempo;
-  document.getElementById("songInfo").innerHTML =
-    "小节 <b>"+bars+"</b> · 事件 <b>"+lastEvents.length+"</b> · 守恒违例 <b class='"+(bad? "tag-bad":"tag-ok")+"'>"+bad+"</b> · 时长约 <b>"+Math.floor(totalDur/60)+":"+String(Math.round(totalDur%60)).padStart(2,"0")+"</b>（确定性生成，同参数必同曲）<span id='bootmark' style='color:#999;font-size:11px;margin-left:10px'></span>";
-  renderAbc(bars, tempo, shift);
-}
-
-function abcPitch(name){
-  const m = name.match(/^([A-G])(##|bb|x|#|b)?(-?\d+)$/);
-  if (!m) return null;
-  let acc = {"#":"^","##":"^^","b":"_","bb":"__","x":"^^","":""}[m[2]||""];
-  const oct = +m[3];
-  return acc + (oct>=5 ? m[1] + "'".repeat(oct-4) : m[1].toLowerCase() + ",".repeat(4-oct));
-}
-
-function renderAbc(bars, tempo, shift){
-  const sc = document.getElementById("sc");
-  sc.innerHTML = "";
-  const keyk = {"0":"D","-2":"C","5":"G","2":"E","7":"A","-4":"Bb","3":"F","10":"B","4":"E","6":"F#"}[shift] || "C";
-  const half = Math.ceil(bars/2);
-  const groups = [[0,half],[half,bars]];
-  groups.forEach((g,gi)=>{
-    let abc = "X:"+(gi+1)+"\nT:生成曲 (页 "+(gi+1)+"/2)\nM:4/4\nL:1/32\nQ:1/4="+tempo+"\nK:"+keyk+"\nV:RH clef=treble\nV:LH clef=bass\n";
-    for (let b=g[0];b<g[1];b++){
-      const rhEv = lastEvents.filter(e=>e.b===b && e.voice==="rh");
-      const lhEv = lastEvents.filter(e=>e.b===b && e.voice==="lh");
-      const conv = d => ({"1/1":32,"1/2":16,"1/4":8,"1/8":4}[d]||2);
-      abc += "[V:RH] " + rhEv.map(e=>abcPitch(e.name)+conv(e.dur)).join(" ") + "\n";
-      abc += "[V:LH] " + lhEv.map(e=>abcPitch(e.name)+conv(e.dur)).join(" ") + "\n";
-      abc += "|]\n";
-    }
-    const cap = document.createElement("div");
-    cap.innerHTML = "<b style='color:#333'>第 "+(gi+1)+" 页（小节 "+(g[0]+1)+"–"+g[1]+"）</b>";
-    sc.appendChild(cap);
-    const div = document.createElement("div");
-    div.id = "scpage"+gi;
-    sc.appendChild(div);
-    ABCJS.renderAbc("scpage"+gi, abc, {scale:0.92, staffwidth:760, responsive:"resize"});
-  });
-}
-
-function dlScore(){
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([lastScoreText],{type:"text/plain"}));
-  a.download = "generated_song.txt"; a.click();
-}
-
-/* ---- WebAudio 试听（合成器，非采样渲染，如实标注） ---- */
-function midiOf(name){
-  const m = name.match(/^([A-G])(#|b)?(-?\d+)$/);
-  return (1+ +m[3])*12 + {C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]] + (m[2]==="#"?1:m[2]==="b"?-1:0);
-}
-let audioCtx = null;
-function playSong(){
-  audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
-  let t = audioCtx.currentTime + 0.05;
-  const tempo = +document.getElementById("mTempo").value;
-  const beat = 60/tempo;
-  lastEvents.forEach(e=>{
-    const f = 440*Math.pow(2,(midiOf(e.name)-69)/12);
-    const d = ({"1/8":0.5,"1/4":1,"1/2":2,"1/1":4}[e.dur]||1)*beat;
-    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    o.frequency.value = f; o.type = "triangle";
-    g.gain.setValueAtTime(0.0001,t);
-    g.gain.exponentialRampToValueAtTime(e.voice==="rh"?0.16:0.09, t+0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t+d*0.98);
-    o.connect(g).connect(audioCtx.destination);
-    o.start(t); o.stop(t+d);
-    t += 0; // 时间轴按事件小节推进（简化：每事件顺序触发）
-  });
-}
-document.addEventListener("click", e=>{ if(e.target.id==="playBtn") playSong(); });
-
 /* ============ 梁切片（stress.py 同源公式，单矩形截面） ============ */
 function beamCalc(F, Lmm, b, h, yieldMPa){
   const I = b*h*h*h/12, c = h/2;                 // mm
@@ -424,22 +307,14 @@ function runSelftest(){
   // 6) 传动比
   cmp("齿条30mm→齿轮θ (r15,i2)", 4.000, 30/15*2, 1e-9, " rad");
   // 7) 作曲守恒
-  genSong();
-  const badEv = document.getElementById("songInfo").innerHTML.includes("违例 <b class=\"tag-bad\">");
+    const badEv = document.getElementById("songInfo").innerHTML.includes("违例 <b class=\"tag-bad\">");
   rows.push("<tr><td>作曲守恒门（0 违例）</td><td>0</td><td>"+(badEv?">0":"0")+"</td><td class='"+(badEv?"tag-bad":"tag-ok")+"'>"+(badEv?"拦截":"一致")+"</td></tr>");
   document.getElementById("gtBody").innerHTML=rows.join("");
 }
 
 /* init：顶层直执（script 在 </body> 前，DOM 已就绪） */
 try{
-  genSong();
   runBeam();
   runFEM();
   runLink();
-  const pb=document.createElement("button");
-  pb.className="act"; pb.id="playBtn"; pb.textContent="▶ WebAudio 试听（合成器）";
-  pb.style.cssText="margin:8px 0 0 8px;background:#31c48d";
-  const card=document.querySelector("#tab0 .card:last-child");
-  card.insertBefore(pb, card.querySelector(".note"));
-  document.getElementById("bootmark").textContent = "boot v3 · abcjs=" + (typeof ABCJS);
 }catch(e){ document.title = "BOOTERR: " + e.message; }

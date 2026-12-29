@@ -148,7 +148,6 @@ window.addEventListener("error", e=>{ document.title="JSERR "+e.message+" @L"+e.
 try{
   loadScene(DEMO_SCENE);
   init3D();
-  genSong();
   runBeam();
   runFEM();
   runLink();
