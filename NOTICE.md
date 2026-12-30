@@ -4,6 +4,8 @@
 
 ## 许可范围
 
+本仓 SPDX 标识：`MIT`。（注：未写入 `LICENSE` 正文尾部 —— 实测 GitHub 的许可模板匹配对 MIT 正文之后的额外行敏感，加了 `SPDX-License-Identifier` 行会被判为 `Other`。）
+
 - 本仓自有代码（`app.js`、`app2.js`、`studio.js`、`index.html`）：MIT，见 `LICENSE`。
 - `three.min.js`：**第三方库 Three.js**，非本仓作者作品。
   - 其文件头保留原始声明：`Copyright 2010-2021 Three.js Authors` /
